@@ -1,0 +1,40 @@
+name: Build Riotstrap.exe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'ga'
+
+      - name: Unzip source if needed
+        shell: pwsh
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter Riotstrap.csproj | Select-Object -First 1
+          if (-not $proj) {
+            $zip = Get-ChildItem -Filter *.zip | Select-Object -First 1
+            if (-not $zip) { Get-ChildItem -Recurse | Select-Object -First 50 FullName; throw "No csproj and no zip found" }
+            Expand-Archive -Path $zip.FullName -DestinationPath "$env:GITHUB_WORKSPACE/src" -Force
+          }
+
+      - name: Publish single-file exe
+        shell: pwsh
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter Riotstrap.csproj | Select-Object -First 1
+          if (-not $proj) { throw "Riotstrap.csproj not found" }
+          dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$env:GITHUB_WORKSPACE/publish"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riotstrap-exe
+          path: publish/Riotstrap.exe
+          compression-level: 0
